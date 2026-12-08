@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tank Turn Tactics · replay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0e1014; --panel: #161920; --panel2: #1d212a; --line: #2a2f3a; --grid: #222631;
+    --text: #e6e8ee; --muted: #8a91a0; --faint: #5a6170;
+    --shot: #ff5d5d; --gift: #7ee08a; --upgrade: #6cc7ff; --heart: #ff8fb8; --contend: #ffd166;
+    --team: #f2f2f2; --claim: #ffb86b; --stab: #ff3b7a; --jury: #c7a6ff;
+    --p0: #4e9cf5; --p1: #f59a4e; --p2: #3fc79c; --p3: #e8678f; --p4: #b48cf2; --p5: #e6d25a;
+    --p6: #9adbe8; --p7: #c9a27e; --p8: #a6e05a; --p9: #d3d7df;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  .app { display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 18px 6px; }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .2px; }
+  header .meta { color: var(--muted); }
+  header .result { margin-left: auto; color: var(--muted); }
+  header .result b { color: var(--text); font-weight: 600; }
+
+  .lenses { display: flex; gap: 6px; padding: 6px 18px 10px; align-items: center; flex-wrap: wrap; }
+  .lenses .label { color: var(--muted); margin-right: 4px; }
+  .lens { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line); cursor: pointer; user-select: none; }
+  .lens:hover { border-color: #3a4150; }
+  .lens.on { background: var(--panel2); border-color: var(--text); }
+  .lens .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .lens.dead { opacity: .55; }
+  .lens-note { color: var(--muted); margin-left: 8px; }
+
+  main { display: grid; grid-template-columns: minmax(360px, 1fr) 380px; gap: 14px; padding: 0 18px; min-height: 0; }
+  .board-wrap { display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; }
+  svg.board { width: 100%; height: 100%; max-height: calc(100vh - 220px); display: block; }
+  .banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: #2a1518;
+    border: 1px solid #5a2a30; color: #ffb3b3; padding: 4px 12px; border-radius: 6px; display: none; }
+
+  @media (max-width: 1400px) { main { grid-template-columns: minmax(300px, 1fr) 330px; } }
+  aside { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+  aside > .panel { flex: none; }
+  aside > .panel.feed { flex: 1 0 260px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .panel h2 #cards-sub, .panel h2 #feed-count { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
+    font-weight: 600; margin: 0; padding: 10px 12px 6px; display: flex; justify-content: space-between; }
+  .cards { padding: 0 8px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .card { background: var(--panel2); border-radius: 8px; padding: 7px 9px; border: 1px solid transparent; cursor: pointer; }
+  .card.sel { border-color: var(--text); }
+  .card.dead { opacity: .45; }
+  .card .top { display: flex; align-items: center; gap: 6px; }
+  .card .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .card .name { font-weight: 600; }
+  .card .pol { color: var(--muted); font-size: 11px; margin-left: auto; }
+  .card .stats { display: flex; gap: 10px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card .stats span { color: var(--muted); }
+  .card .stats b { color: var(--text); font-weight: 600; }
+  .card .hidden b { color: var(--faint); }
+  .card .status { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+  .know { padding: 0 12px 10px; display: none; }
+  .know ul { margin: 0; padding-left: 16px; color: var(--muted); }
+  .know li b { color: var(--text); font-weight: 600; }
+
+  .teams { padding: 0 12px 10px; max-height: 210px; overflow-y: auto; }
+  .teams .row { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; padding: 2px 0; }
+  .teams .k { color: var(--muted); font-size: 11px; min-width: 64px; }
+  .teams .sec { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin: 6px 0 2px; }
+  .teams .none { color: var(--faint); }
+  .teams .dead { opacity: .45; text-decoration: line-through; }
+  .friend { padding: 0 12px 10px; }
+  .friend table { border-collapse: separate; border-spacing: 2px; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .friend th { color: var(--muted); font-weight: 600; padding: 0 2px; }
+  .friend td { width: 26px; height: 18px; text-align: center; border-radius: 3px; color: #0e1014; font-weight: 600; }
+  .friend td.self { background: transparent; }
+  .friend tr.dead td:not(.self) { opacity: .45; }
+  .friend .bar { display: grid; grid-template-columns: 38px 1fr 30px; gap: 6px; align-items: center; padding: 1px 0; }
+  .friend .bar .track { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+  .friend .bar .fill { height: 100%; border-radius: 4px; }
+  .friend .note { color: var(--faint); font-size: 11px; margin-top: 4px; }
+  .feed { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
+  .feed ol { list-style: none; margin: 0; padding: 0 6px 8px; overflow-y: auto; flex: 1; }
+  .feed li { display: grid; grid-template-columns: 52px 14px 1fr; gap: 6px; padding: 3px 6px; border-radius: 5px;
+    cursor: pointer; align-items: baseline; }
+  .feed li:hover { background: var(--panel2); }
+  .feed li.now { background: #262b38; }
+  .feed li.future { opacity: .35; }
+  .feed .t { color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
+  .feed .ic { font-size: 11px; text-align: center; }
+  .pc { font-weight: 600; }
+
+  footer { padding: 10px 18px 14px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; }
+  .controls button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .controls button:hover { border-color: #3a4150; }
+  .controls select, .controls input { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+  #goto { width: 90px; }
+  .tickread { font-variant-numeric: tabular-nums; margin-left: 6px; white-space: nowrap; }
+  .tickread b { font-size: 15px; }
+  .controls .spacer { flex: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 11px; }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .controls label { color: var(--muted); display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+  .legend span { white-space: nowrap; }
+  canvas.timeline { width: 100%; height: 56px; display: block; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; cursor: pointer; }
+  .keys { color: var(--faint); font-size: 11px; margin-top: 6px; }
+
+  .drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+    gap: 12px; background: var(--bg); color: var(--muted); }
+  .drop.show { display: flex; }
+  .drop .box { border: 2px dashed var(--line); border-radius: 14px; padding: 48px 64px; text-align: center; }
+  .drop.over .box { border-color: var(--text); color: var(--text); }
+
+  /* board */
+  .cell { fill: #13161c; stroke: var(--grid); stroke-width: 1; }
+  .axis { fill: var(--faint); font-size: 10px; text-anchor: middle; dominant-baseline: middle; }
+  .tank-label { font-weight: 700; font-size: 15px; text-anchor: middle; dominant-baseline: central; fill: #0e1014; pointer-events: none; }
+  .wreck { stroke: var(--faint); stroke-width: 2.5; stroke-linecap: round; opacity: .6; }
+  .trail { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
+  @keyframes dash { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
+  @keyframes pulse { from { r: 12; opacity: .95; } to { r: 34; opacity: 0; } }
+  @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+  .fx-shot { stroke: var(--shot); stroke-width: 3; stroke-dasharray: 6 4; animation: dash .5s linear; }
+  .fx-gift { stroke: var(--gift); stroke-width: 2.5; stroke-dasharray: 3 5; animation: dash .7s linear; fill: none; }
+  .fx-move { stroke-width: 2.5; fill: none; }
+  .fx-pulse { fill: none; stroke-width: 3; animation: pulse .9s ease-out forwards; }
+  .fx-hit { fill: var(--shot); animation: flash .9s ease-out forwards; }
+  .fx-x { stroke: var(--shot); stroke-width: 4; stroke-linecap: round; transform-box: fill-box; transform-origin: center; animation: pop .45s ease-out; }
+  .fx-badge { font-size: 10px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #0e1014; stroke-width: 3px; }
+  .tag-bg { fill: #0e1014; fill-opacity: .82; stroke-width: 1; }
+  .tag { font-size: 9.5px; font-weight: 600; text-anchor: middle; dominant-baseline: central; letter-spacing: .2px; pointer-events: none; }
+  .tank-label.unknown { fill: #0e1014; opacity: .55; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Tank Turn Tactics · replay</h1>
+    <span class="meta" id="meta"></span>
+    <span class="result" id="result"></span>
+  </header>
+  <div class="lenses" id="lenses"></div>
+  <main>
+    <div class="board-wrap">
+      <svg class="board" id="board"></svg>
+      <div class="banner" id="banner"></div>
+    </div>
+    <aside>
+      <div class="panel">
+        <h2><span id="cards-title">Tanks</span><span id="cards-sub"></span></h2>
+        <div class="cards" id="cards"></div>
+        <div class="know" id="know"></div>
+      </div>
+      <div class="panel">
+        <h2><span id="teams-title">Teams &amp; jury</span><span id="teams-sub" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+        <div class="teams" id="teams"></div>
+      </div>
+      <div class="panel">
+        <h2><span>Friendliness</span><span id="friend-sub" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+        <div class="friend" id="friend"></div>
+      </div>
+      <div class="panel feed">
+        <h2><span>Events</span><span id="feed-count"></span></h2>
+        <ol id="feed"></ol>
+      </div>
+    </aside>
+  </main>
+  <footer>
+    <div class="controls">
+      <button id="b-prev" title="Previous event (←)">⏮</button>
+      <button id="b-play" title="Play / pause (space)">▶</button>
+      <button id="b-next" title="Next event (→)">⏭</button>
+      <select id="speed" title="Playback speed">
+        <option value="ev:1">1 event/s</option>
+        <option value="ev:3" selected>3 events/s</option>
+        <option value="ev:10">10 events/s</option>
+        <option value="tk:100">100 ticks/s</option>
+        <option value="tk:500">500 ticks/s</option>
+      </select>
+      <span class="tickread">tick <b id="tick">0</b> / <span id="last">0</span> · day <b id="day">0</b></span>
+      <input id="goto" placeholder="go to tick" title="Type a tick and press Enter">
+      <label><input type="checkbox" id="trails" checked> trails</label>
+      <label><input type="checkbox" id="links" checked> team links</label>
+      <label><input type="checkbox" id="claimlines"> public claims</label>
+      <span class="spacer"></span>
+      <span class="legend">
+        <span><b style="color:var(--text)">#</b> on tank = AP</span>
+        <span><i style="background:var(--shot)"></i>kill / shot / hit</span>
+        <span><i style="background:var(--gift)"></i>AP gift</span>
+        <span><i style="background:var(--upgrade)"></i>range/heart</span>
+        <span><i style="background:var(--contend)"></i>contention</span>
+        <span><i style="background:#fff"></i>⚐ draw offer</span>
+        <span title="solid: both rank the team as their main team; dashed: one does; dotted: neither"><i style="background:var(--team)"></i>team</span>
+        <span><i style="background:var(--stab)"></i>betrayal</span>
+        <span><i style="background:var(--jury)"></i>jury</span>
+      </span>
+    </div>
+    <canvas class="timeline" id="timeline"></canvas>
+    <div class="keys">space play · ←/→ prev/next event · shift+←/→ one tick · g god view · 0–9 player view · click a tank to show its range</div>
+  </footer>
+</div>
+
+<div class="drop" id="drop">
+  <div class="box">
+    <div style="font-size:15px;color:var(--text);margin-bottom:6px">Drop a game log here</div>
+    <div>logs/game_seed*.jsonl, or <label style="text-decoration:underline;cursor:pointer">choose a file<input type="file" id="file" accept=".jsonl,.json" hidden></label></div>
+  </div>
+</div>
+
+<script id="game-data" type="application/json">__GAME_DATA__</script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SVGNS = "http://www.w3.org/2000/svg";
+const ICON = { move: "→", shoot: "✸", hit: "✸", death: "✖", give_ap: "⇢", received_ap: "⇠", upgrade_range: "◎",
+  add_heart: "♥", ap_grant: "+", contention: "⏱", dropped: "⏱", rejected: "⊘", loot: "$",
+  offer_draw: "⚐", withdraw_draw: "⚑", draw_offers_reset: "⚑", draw: "🤝",
+  invite: "✉", join: "⊕", leave: "⊖", set_main: "★", announce: "📣", denounce: "✗", betrayal: "🗡",
+  jury_vote: "⚖", jury_round: "⚖", jury_award: "⚖", jury_penalty: "⚖" };
+
+let G = null;            // loaded game
+let lens = -1;           // -1 = god view, else player id
+let tick = 0;
+let selected = null;     // tank whose range is shown (god view)
+let playing = false, timer = null;
+let lastRenderedTick = null;
+
+// ---------------------------------------------------------------- loading
+function parseLog(text) {
+  const recs = text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const header = recs.find((r) => r.type === "header");
+  if (!header) throw new Error("no header record in log");
+  const frames = recs.filter((r) => r.type === "tick");
+  const end = recs.find((r) => r.type === "end") || null;
+  const cfg = header.config;
+  const n = cfg.num_players;
+  const all = [];
+  frames.forEach((f) => f.events.forEach((e) => all.push(e)));
+  const lastTick = end ? end.tick : (frames.length ? frames[frames.length - 1].tick : 0);
+  const g = { header, frames, end, cfg, n, all, lastTick, ticks: frames.map((f) => f.tick), byLens: {} };
+  // events visible to each lens (god = -1), and the ticks where that lens saw something
+  for (let l = -1; l < n; l++) {
+    const evs = all.filter((e) => canSee(e, l));
+    const ticks = [...new Set(evs.map((e) => e.tick))];
+    g.byLens[l] = { evs, ticks };
+  }
+  return g;
+}
+function canSee(e, l) {
+  if (l < 0) return !e.view_only;
+  return e.visible_to === "all" || (Array.isArray(e.visible_to) && e.visible_to.includes(l));
+}
+function load(text) {
+  G = parseLog(text);
+  $("drop").classList.remove("show");
+  tick = 0; lens = -1; selected = null; lastRenderedTick = null;
+  setupStatic();
+  render();
+}
+
+// ---------------------------------------------------------------- queries
+function bisectRight(arr, x) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= x) lo = m + 1; else hi = m; } return lo; }
+function bisectLeft(arr, x) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < x) lo = m + 1; else hi = m; } return lo; }
+function stateAt(t) { const i = bisectRight(G.ticks, t) - 1; return i < 0 ? G.header.state : G.frames[i].state; }
+function eventsAt(t) { const i = bisectLeft(G.ticks, t); return (i < G.ticks.length && G.ticks[i] === t) ? G.frames[i].events : []; }
+function nextTick(t) { const ts = G.byLens[lens].ticks; const i = bisectRight(ts, t); return i < ts.length ? ts[i] : G.lastTick; }
+function prevTick(t) { const ts = G.byLens[lens].ticks; const i = bisectLeft(ts, t) - 1; return i >= 0 ? ts[i] : 0; }
+function color(id) { return `var(--p${id % 10})`; }
+function pname(id) { return `<span class="pc" style="color:${color(id)}">P${id}</span>`; }
+function dist(a, b) { const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y); return G.cfg.range_metric === "manhattan" ? dx + dy : Math.max(dx, dy); }
+
+// ---------------------------------------------------------------- text
+function describe(e, l) {
+  const p = e.player;
+  switch (e.type) {
+    case "ap_grant": return `+${e.amount} AP to every living tank`;
+    case "move": return `${pname(p)} moves (${e.from}) → (${e.to})`;
+    case "shoot": return `${pname(p)} shoots ${pname(e.target)}`;
+    case "hit": return `${l === p ? "You were" : pname(p) + " was"} hit${"by" in e ? " by " + pname(e.by) : " (shooter unknown)"} · ${e.hearts}♥ left`;
+    case "death": return `${pname(p)} destroyed by ${pname(e.killer)}`;
+    case "loot": return `${pname(p)} loots ${e.amount} AP from ${pname(e.from)}`;
+    case "give_ap": return `${pname(p)} gives ${e.amount} AP to ${pname(e.target)}`;
+    case "received_ap": return `${pname(p)} receives ${e.amount} AP${"from" in e ? " from " + pname(e.from) : ""}`;
+    case "upgrade_range": return `${pname(p)} upgrades range to ${e.range}`;
+    case "add_heart": return `${pname(p)} adds a heart (${e.hearts}♥)`;
+    case "contention": return `${pname(e.winner)} acted first; dropped ${e.dropped.map((d) => pname(d.player) + " " + d.action.type.replace("_", " ")).join(", ")}`;
+    case "dropped": return `${l === p ? "Your" : pname(p) + "'s"} ${e.action.type.replace("_", " ")} didn't happen (someone acted first)`;
+    case "rejected": return `${pname(p)} tried ${e.action.type} · rejected: ${e.reason}`;
+    case "offer_draw": return `${pname(p)} offers a draw (${e.offers}/${e.alive} agree)`;
+    case "withdraw_draw": return `${pname(p)} withdraws their draw offer`;
+    case "draw_offers_reset": return `a tank died, so all draw offers lapse`;
+    case "draw": return `DRAW agreed by ${e.players.map(pname).join(", ")}: each gets 1/${e.players.length} point`;
+    case "invite": return `${pname(p)} privately invites ${pname(e.target)} into ${e.team == null ? "a new team" : "T" + e.team + " (" + e.members.map(pname).join(" ") + ")"}`;
+    case "join": return `${pname(p)} joins ${e.new ? "new team " : ""}T${e.team} via ${pname(e.via)} · members ${e.members.map(pname).join(" ")}`;
+    case "leave": return `${pname(p)} leaves T${e.team}${e.members.length ? " · left: " + e.members.map(pname).join(" ") : ""}`;
+    case "set_main": return `${pname(p)} makes T${e.team} its main team · priority ${e.priority.map((t) => "T" + t).join(" > ")}`;
+    case "announce": return `${pname(p)} publicly: “allied with ${e.allies.map(pname).join(", ")}”`;
+    case "denounce": return `${pname(p)} publicly retracts alliance with ${pname(e.target)}`;
+    case "betrayal": return `<b style="color:var(--stab)">betrayal</b>: ${pname(p)} ${e.kill ? "kills" : "shoots"} teammate ${pname(e.target)} (T${e.teams.join(", T")})`;
+    case "jury_vote": return `juror ${pname(p)} votes for ${pname(e.target)}`;
+    case "jury_round": return `jury tally: ${Object.entries(e.tally || e.net || {}).map(([k, v]) => pname(+k) + " " + v).join(", ")}`;
+    case "jury_award": return `the jury gives ${pname(p)} +${e.amount} AP (${e.votes} votes)`;
+    case "jury_penalty": return `the jury takes ${e.amount} AP from ${pname(p)} (net ${e.votes})`;
+    default: return e.type;
+  }
+}
+function evColor(e) {
+  return ({ shoot: "var(--shot)", hit: "var(--shot)", death: "var(--shot)", give_ap: "var(--gift)", received_ap: "var(--gift)",
+    loot: "var(--gift)", upgrade_range: "var(--upgrade)", add_heart: "var(--heart)", contention: "var(--contend)",
+    dropped: "var(--contend)", rejected: "var(--faint)", move: "var(--muted)", ap_grant: "var(--faint)",
+    offer_draw: "#ffffff", withdraw_draw: "var(--muted)", draw_offers_reset: "var(--muted)", draw: "#ffffff",
+    invite: "var(--team)", join: "var(--team)", leave: "var(--muted)", set_main: "var(--team)", announce: "var(--claim)",
+    denounce: "var(--claim)", betrayal: "var(--stab)", jury_vote: "var(--jury)", jury_round: "var(--jury)", jury_award: "var(--jury)",
+    jury_penalty: "var(--jury)" })[e.type] || "var(--muted)";
+}
+
+// ---------------------------------------------------------------- static setup
+function setupStatic() {
+  const h = G.header, pol = h.policies || [];
+  $("meta").textContent = `seed ${h.seed} · ${G.cfg.board_size}×${G.cfg.board_size} · ${G.n} players · a day = ${G.cfg.ap_interval} ticks (+${G.cfg.ap_per_grant} AP and jury at dawn)` + (G.cfg.max_range ? ` · max range ${G.cfg.max_range}` : "");
+  const oc = G.end && (G.end.outcome || (G.end.winner != null ? "win" : "timeout"));
+  $("result").innerHTML = !G.end ? "game in progress"
+    : oc === "win" ? `winner <b>${pname(G.end.winner)}</b> (${pol[G.end.winner] || "?"}) at tick ${G.end.tick}`
+    : oc === "draw" ? `<b>draw</b> between ${G.end.survivors.map(pname).join(", ")} at tick ${G.end.tick} (${+((G.cfg.draw_points ?? 1) / G.end.survivors.length).toFixed(3)} points each)`
+    : `no result (${G.end.reason}) at tick ${G.end.tick}: 0 points for everyone`;
+  $("last").textContent = G.lastTick;
+  const L = $("lenses");
+  L.innerHTML = `<span class="label">View as</span>`;
+  const mk = (l, html) => { const b = document.createElement("span"); b.className = "lens"; b.dataset.l = l; b.innerHTML = html; b.onclick = () => setLens(l); L.appendChild(b); };
+  mk(-1, `👁 God view`);
+  for (let i = 0; i < G.n; i++) mk(i, `<span class="dot" style="background:${color(i)}"></span>P${i} <span style="color:var(--muted)">${pol[i] || ""}</span>`);
+  const note = document.createElement("span"); note.className = "lens-note"; note.id = "lens-note"; L.appendChild(note);
+  sizeTimeline();
+}
+
+function setLens(l) {
+  lens = l; selected = null; lastRenderedTick = null;
+  render();
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  if (!G) return;
+  const fresh = lastRenderedTick !== tick;
+  lastRenderedTick = tick;
+  const state = stateAt(tick);
+  const evNow = eventsAt(tick).filter((e) => canSee(e, lens));
+  $("tick").textContent = tick;
+  $("day").textContent = Math.floor(tick / G.cfg.ap_interval);
+  document.querySelectorAll(".lens").forEach((b) => {
+    const l = +b.dataset.l;
+    b.classList.toggle("on", l === lens);
+    b.classList.toggle("dead", l >= 0 && !state.tanks[l].alive);
+  });
+  const god = G.byLens[-1].evs.filter((e) => e.tick <= tick).length;
+  const mine = G.byLens[lens].evs.filter((e) => e.tick <= tick && !e.view_only).length;
+  $("lens-note").textContent = lens < 0 ? "everything, including hidden information"
+    : `what P${lens} could see · ${mine} of ${god} events so far`;
+  renderBoard(state, evNow, fresh);
+  renderCards(state);
+  renderKnowledge();
+  renderTeams(state);
+  renderFriendliness(state);
+  renderFeed();
+  drawTimeline();
+  const me = lens >= 0 ? state.tanks[lens] : null;
+  const banner = $("banner");
+  if (me && !me.alive) {
+    const k = G.all.find((e) => e.type === "death" && e.player === lens);
+    banner.style.display = "block";
+    banner.innerHTML = `P${lens} was destroyed${k ? " by P" + k.killer + " at tick " + k.tick : ""}`;
+  } else banner.style.display = "none";
+}
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function renderBoard(state, evNow, fresh) {
+  const N = G.cfg.board_size, C = 40, PAD = 22, W = N * C + PAD * 2;
+  const svg = $("board");
+  svg.setAttribute("viewBox", `0 0 ${W} ${W}`);
+  svg.innerHTML = "";
+  const cx = (x) => PAD + x * C + C / 2, cy = (y) => PAD + y * C + C / 2;
+  const grid = el("g", {}, svg);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++)
+    el("rect", { class: "cell", x: PAD + x * C, y: PAD + y * C, width: C, height: C }, grid);
+  for (let i = 0; i < N; i++) {
+    el("text", { class: "axis", x: cx(i), y: PAD / 2 }, grid).textContent = i;
+    el("text", { class: "axis", x: PAD / 2, y: cy(i) }, grid).textContent = i;
+  }
+
+  // range overlay: own tank in a player view; the selected tank in god view
+  const rangeOf = lens >= 0 ? lens : selected;
+  if (rangeOf != null && state.tanks[rangeOf].alive) {
+    const t = state.tanks[rangeOf], r = t.range;
+    const g = el("g", {}, svg);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++)
+      if (dist(t, { x, y }) <= r)
+        el("rect", { x: PAD + x * C + 1, y: PAD + y * C + 1, width: C - 2, height: C - 2, rx: 4,
+          fill: color(rangeOf), "fill-opacity": 0.12 }, g);
+    if (G.cfg.range_metric !== "manhattan") {
+      const x0 = Math.max(0, t.x - r), y0 = Math.max(0, t.y - r), x1 = Math.min(N - 1, t.x + r), y1 = Math.min(N - 1, t.y + r);
+      el("rect", { x: PAD + x0 * C, y: PAD + y0 * C, width: (x1 - x0 + 1) * C, height: (y1 - y0 + 1) * C, rx: 6,
+        fill: "none", stroke: color(rangeOf), "stroke-opacity": 0.55, "stroke-dasharray": "5 4", "stroke-width": 1.5 }, g);
+    }
+  }
+
+  // movement trails (public: everyone sees movement)
+  if ($("trails").checked) {
+    const g = el("g", {}, svg);
+    const since = tick - 5 * G.cfg.ap_interval;
+    const paths = {};
+    for (const e of G.byLens[-1].evs) {
+      if (e.tick > tick) break;
+      if (e.type !== "move" || e.tick < since) continue;
+      (paths[e.player] = paths[e.player] || [e.from]).push(e.to);
+    }
+    for (const p in paths) {
+      if (!state.tanks[p].alive) continue;
+      el("polyline", { class: "trail", stroke: color(+p), points: paths[p].map(([x, y]) => `${cx(x)},${cy(y)}`).join(" ") }, g);
+      el("circle", { cx: cx(paths[p][0][0]), cy: cy(paths[p][0][1]), r: 2.5, fill: color(+p), opacity: .45 }, g);
+    }
+  }
+
+  // team links. God view: every pair of living tanks sharing a team; solid if the shared
+  // team is both players' main team, dashed if one of them ranks it main, dotted otherwise.
+  // Player view: only the teams this player is in (it knows those rosters, not others' ranks).
+  if ($("links").checked && state.teams) {
+    const g = el("g", {}, svg);
+    const prio = state.priority || [];
+    const teamsOf = Object.entries(state.teams).map(([k, m]) => [+k, m]);
+    const visible = lens < 0 ? teamsOf : teamsOf.filter(([, m]) => m.includes(lens));
+    const pairs = {};
+    for (const [tid, m] of visible) {
+      const live = m.filter((i) => state.tanks[i].alive);
+      for (let a = 0; a < live.length; a++) for (let b = a + 1; b < live.length; b++) {
+        const A = live[a], B = live[b], key = A + "-" + B;
+        let lvl;
+        if (lens < 0) lvl = ((prio[A] || [])[0] === tid) + ((prio[B] || [])[0] === tid);
+        else lvl = (prio[lens] || [])[0] === tid ? 2 : 0;
+        pairs[key] = Math.max(pairs[key] ?? -1, lvl);
+      }
+    }
+    for (const key in pairs) {
+      const [A, B] = key.split("-").map(Number), a = state.tanks[A], b = state.tanks[B], lvl = pairs[key];
+      el("line", { x1: cx(a.x), y1: cy(a.y), x2: cx(b.x), y2: cy(b.y), stroke: "var(--team)",
+        "stroke-width": lvl === 2 ? 2.4 : 1.6, "stroke-opacity": lvl === 2 ? .55 : .4,
+        "stroke-dasharray": lvl === 2 ? "" : lvl === 1 ? "7 5" : "2 5", "stroke-linecap": "round" }, g);
+    }
+  }
+  // public claims ("A says it is allied with B"): thin arrows, may be lies
+  if ($("claimlines").checked && state.claims) {
+    const g = el("g", {}, svg);
+    state.claims.forEach((cl, A) => cl.forEach((B) => {
+      const a = state.tanks[A], b = state.tanks[B];
+      if (!a.alive || !b.alive) return;
+      const mx = (cx(a.x) + cx(b.x)) / 2 + (cy(b.y) - cy(a.y)) * .12, my = (cy(a.y) + cy(b.y)) / 2 - (cx(b.x) - cx(a.x)) * .12;
+      el("path", { d: `M${cx(a.x)},${cy(a.y)} Q${mx},${my} ${cx(b.x)},${cy(b.y)}`, fill: "none", stroke: "var(--claim)",
+        "stroke-width": 1.2, "stroke-opacity": .6, "stroke-dasharray": "1 4", "stroke-linecap": "round" }, g);
+      el("circle", { cx: cx(b.x) + (mx - cx(b.x)) * .25, cy: cy(b.y) + (my - cy(b.y)) * .25, r: 2.2, fill: "var(--claim)" }, g);
+    }));
+  }
+
+  // wrecks: where tanks were destroyed (kills are public)
+  const wg = el("g", {}, svg);
+  for (const t of state.tanks) if (!t.alive) {
+    const s = 9, X = cx(t.x), Y = cy(t.y);
+    el("line", { class: "wreck", x1: X - s, y1: Y - s, x2: X + s, y2: Y + s }, wg);
+    el("line", { class: "wreck", x1: X - s, y1: Y + s, x2: X + s, y2: Y - s }, wg);
+    el("text", { class: "axis", x: X + 13, y: Y - 12, fill: color(t.id) }, wg).textContent = t.id;
+  }
+
+  // tanks (number = AP; "?" where this view can't know it), gamer tags above
+  const tg = el("g", {}, svg);
+  const tags = [];
+  const pol = G.header.policies || [];
+  for (const t of state.tanks) if (t.alive) {
+    const X = cx(t.x), Y = cy(t.y);
+    const isMe = lens === t.id, isSel = selected === t.id;
+    const g = el("g", { style: "cursor:pointer" }, tg);
+    g.addEventListener("click", () => { if (lens < 0) { selected = selected === t.id ? null : t.id; lastRenderedTick = tick; render(); } });
+    if (isMe || isSel) el("circle", { cx: X, cy: Y, r: 18, fill: "none", stroke: "#fff", "stroke-width": 2 }, g);
+    else if (lens >= 0 && state.friendliness)  // how the viewing player rates this tank
+      el("circle", { cx: X, cy: Y, r: 18, fill: "none", stroke: friendColor(state.friendliness[lens][t.id]), "stroke-width": 2.5, opacity: .9 }, g);
+    el("rect", { x: X - 14, y: Y - 14, width: 28, height: 28, rx: 7, fill: color(t.id),
+      opacity: lens >= 0 && !isMe ? 0.85 : 1 }, g);
+    const apKnown = lens < 0 || isMe;
+    el("text", { class: "tank-label" + (apKnown ? "" : " unknown"), x: X, y: Y + 1 }, g).textContent = apKnown ? t.ap : "?";
+    el("title", {}, g).textContent = `P${t.id} · ${pol[t.id] || "?"} · AP ${apKnown ? t.ap : "hidden"}`;
+    tags.push(t);
+    // hearts pips: shown only where this lens knows them
+    if (lens < 0 || isMe) {
+      for (let i = 0; i < t.hearts; i++)
+        el("circle", { cx: X - (t.hearts - 1) * 3 + i * 6, cy: Y + 19, r: 2.2, fill: "var(--heart)" }, g);
+    }
+  }
+
+  const tagLayer = el("g", {}, svg);
+  for (const t of tags) {
+    const X = cx(t.x), Y = cy(t.y) - 26;
+    const label = `${t.draw_offer ? "⚐ " : ""}P${t.id}·${pol[t.id] || "?"}`;
+    const w = label.length * 5.9 + 12;
+    el("rect", { class: "tag-bg", x: X - w / 2, y: Y - 7, width: w, height: 14, rx: 7, stroke: color(t.id) }, tagLayer);
+    el("text", { class: "tag", x: X, y: Y + .5, fill: color(t.id) }, tagLayer).textContent = label;
+  }
+
+  // effects for this tick's (visible) events
+  if (!fresh) return;
+  const fx = el("g", {}, svg);
+  const at = (id) => state.tanks[id];
+  const stack = {};
+  const badge = (id, text, fill) => {
+    const a = at(id), k = stack[id] = (stack[id] || 0) + 1;
+    el("text", { class: "fx-badge", x: cx(a.x), y: cy(a.y) - 26 - 12 * k, fill }, fx).textContent = text;
+  };
+  for (const e of evNow) {
+    if (e.type === "move") {
+      el("line", { class: "fx-move", stroke: color(e.player), x1: cx(e.from[0]), y1: cy(e.from[1]), x2: cx(e.to[0]), y2: cy(e.to[1]) }, fx);
+      el("circle", { cx: cx(e.from[0]), cy: cy(e.from[1]), r: 4, fill: color(e.player), opacity: .6 }, fx);
+    } else if (e.type === "shoot") {
+      const a = at(e.player), b = at(e.target);
+      el("line", { class: "fx-shot", x1: cx(a.x), y1: cy(a.y), x2: cx(b.x), y2: cy(b.y) }, fx);
+      el("circle", { class: "fx-pulse", cx: cx(b.x), cy: cy(b.y), r: 12, stroke: "var(--shot)" }, fx);
+    } else if (e.type === "hit") {
+      const b = at(e.player);
+      el("rect", { class: "fx-hit", x: cx(b.x) - 18, y: cy(b.y) - 18, width: 36, height: 36, rx: 9, opacity: .7 }, fx);
+      badge(e.player, "hit by " + ("by" in e ? "P" + e.by : "?"), "var(--shot)");
+    } else if (e.type === "death") {
+      const b = at(e.player), s = 13;
+      el("line", { class: "fx-x", x1: cx(b.x) - s, y1: cy(b.y) - s, x2: cx(b.x) + s, y2: cy(b.y) + s }, fx);
+      el("line", { class: "fx-x", x1: cx(b.x) - s, y1: cy(b.y) + s, x2: cx(b.x) + s, y2: cy(b.y) - s }, fx);
+      if (lens < 0 || lens === e.killer) {
+        const a = at(e.killer);
+        el("line", { class: "fx-shot", x1: cx(a.x), y1: cy(a.y), x2: cx(b.x), y2: cy(b.y) }, fx);
+      }
+    } else if (e.type === "give_ap" || (e.type === "received_ap" && "from" in e)) {
+      const from = e.type === "give_ap" ? e.player : e.from, to = e.type === "give_ap" ? e.target : e.player;
+      const a = at(from), b = at(to);
+      el("line", { class: "fx-gift", x1: cx(a.x), y1: cy(a.y), x2: cx(b.x), y2: cy(b.y) }, fx);
+      el("text", { class: "fx-badge", x: (cx(a.x) + cx(b.x)) / 2, y: (cy(a.y) + cy(b.y)) / 2 - 6, fill: "var(--gift)" }, fx).textContent = `+${e.amount} AP`;
+    } else if (e.type === "upgrade_range" || e.type === "add_heart") {
+      const a = at(e.player);
+      el("circle", { class: "fx-pulse", cx: cx(a.x), cy: cy(a.y), r: 12, stroke: e.type === "add_heart" ? "var(--heart)" : "var(--upgrade)" }, fx);
+      badge(e.player, e.type === "add_heart" ? `♥ ${e.hearts}` : `range ${e.range}`, e.type === "add_heart" ? "var(--heart)" : "var(--upgrade)");
+    } else if (e.type === "betrayal") {
+      const a = at(e.player), b = at(e.target);
+      el("line", { class: "fx-shot", x1: cx(a.x), y1: cy(a.y), x2: cx(b.x), y2: cy(b.y), style: "stroke:var(--stab)" }, fx);
+      badge(e.player, "🗡 stabs P" + e.target, "var(--stab)");
+    } else if (e.type === "jury_award" || e.type === "jury_penalty") {
+      const a = at(e.player);
+      el("circle", { class: "fx-pulse", cx: cx(a.x), cy: cy(a.y), r: 12, stroke: "var(--jury)" }, fx);
+      badge(e.player, e.type === "jury_award" ? `⚖ +${e.amount} AP` : `⚖ −${e.amount} AP`, "var(--jury)");
+    } else if (e.type === "announce") {
+      if (at(e.player).alive) badge(e.player, "📣 allied w/ " + e.allies.map((i) => "P" + i).join(","), "var(--claim)");
+    } else if (e.type === "denounce") {
+      if (at(e.player).alive) badge(e.player, "✗ not allied w/ P" + e.target, "var(--claim)");
+    } else if (e.type === "invite" || e.type === "join") {
+      const from = e.type === "invite" ? e.player : e.via, to = e.type === "invite" ? e.target : e.player;
+      const a = at(from), b = at(to);
+      if (a.alive && b.alive) {
+        el("line", { class: "fx-gift", x1: cx(a.x), y1: cy(a.y), x2: cx(b.x), y2: cy(b.y), style: "stroke:var(--team)" }, fx);
+        badge(to, e.type === "invite" ? "✉ invited" : "⊕ joined T" + e.team, "var(--team)");
+      }
+    } else if (e.type === "leave") {
+      if (at(e.player).alive) badge(e.player, "⊖ left T" + e.team, "var(--muted)");
+    } else if (e.type === "dropped" || (e.type === "contention")) {
+      const ids = e.type === "dropped" ? [e.player] : e.dropped.map((d) => d.player);
+      for (const id of ids) badge(id, "⏱ too slow", "var(--contend)");
+    }
+  }
+}
+
+function renderCards(state) {
+  const pol = G.header.policies || [];
+  const C = $("cards");
+  C.innerHTML = "";
+  $("cards-title").textContent = lens < 0 ? "Tanks · true state" : `Tanks · as P${lens} sees them`;
+  $("cards-sub").textContent = lens < 0 ? "" : "? = hidden from P" + lens;
+  for (const t of state.tanks) {
+    const known = lens < 0 || lens === t.id;
+    const d = document.createElement("div");
+    d.className = "card" + (t.alive ? "" : " dead") + ((selected === t.id || lens === t.id) ? " sel" : "");
+    let status;
+    if (!t.alive) {
+      const k = G.all.find((e) => e.type === "death" && e.player === t.id);
+      status = (k ? `destroyed by P${k.killer} · t${k.tick}` : "destroyed") + " · juror";
+    } else status = `at (${t.x}, ${t.y})`;
+    const v = (x) => known ? `<b>${x}</b>` : `<b>?</b>`;
+    d.innerHTML = `<div class="top"><span class="sw" style="background:${color(t.id)}"></span><span class="name">P${t.id}${lens === t.id ? " (you)" : ""}</span><span class="pol">${pol[t.id] || ""}</span></div>
+      <div class="stats ${known ? "" : "hidden"}"><span>♥ ${t.alive ? v(t.hearts) : "<b>0</b>"}</span><span>AP ${t.alive ? v(t.ap) : "<b>–</b>"}</span><span>range ${t.alive ? v(t.range) : "<b>–</b>"}</span></div>
+      <div class="status">${status}</div>`;
+    d.onclick = () => { if (lens < 0) { selected = selected === t.id ? null : t.id; lastRenderedTick = tick; render(); } else setLens(t.id); };
+    C.appendChild(d);
+  }
+}
+
+function renderKnowledge() {
+  const K = $("know");
+  if (lens < 0) { K.style.display = "none"; return; }
+  const evs = G.byLens[lens].evs.filter((e) => e.tick <= tick);
+  const shotsAt = {}, giftsFrom = {}, giftsTo = {};
+  let hits = 0, hitsBy = {}, dropped = 0, kills = [];
+  for (const e of evs) {
+    if (e.type === "shoot" && e.player === lens) shotsAt[e.target] = (shotsAt[e.target] || 0) + 1;
+    if (e.type === "hit" && e.player === lens) { hits++; if ("by" in e) hitsBy[e.by] = (hitsBy[e.by] || 0) + 1; }
+    if (e.type === "received_ap" && e.player === lens) { const k = "from" in e ? e.from : "?"; giftsFrom[k] = (giftsFrom[k] || 0) + e.amount; }
+    if (e.type === "give_ap" && e.player === lens) giftsTo[e.target] = (giftsTo[e.target] || 0) + e.amount;
+    if (e.type === "dropped" && e.player === lens) dropped++;
+    if (e.type === "death") kills.push(e);
+  }
+  const list = (o, f) => Object.keys(o).length ? Object.entries(o).map(([k, v]) => f(k, v)).join(", ") : "none";
+  K.style.display = "block";
+  K.innerHTML = `<ul>
+    <li>Hits I landed: ${list(shotsAt, (k, v) => `${pname(+k)} <b>×${v}</b>`)}</li>
+    <li>Times I was hit: <b>${hits}</b>${hits ? (Object.keys(hitsBy).length ? " (" + list(hitsBy, (k, v) => `${pname(+k)} ×${v}`) + ")" : " · shooter unknown") : ""}</li>
+    <li>AP received: ${list(giftsFrom, (k, v) => `${k === "?" ? "anonymous" : pname(+k)} <b>+${v}</b>`)}</li>
+    <li>AP given: ${list(giftsTo, (k, v) => `${pname(+k)} <b>${v}</b>`)}</li>
+    <li>Beaten to the punch: <b>${dropped}</b> time${dropped === 1 ? "" : "s"}</li>
+    <li>Public kills: ${kills.length ? kills.map((e) => `${pname(e.killer)}✖${pname(e.player)}`).join(" ") : "none"}</li>
+  </ul>`;
+}
+
+function renderTeams(state) {
+  const T = $("teams");
+  const teams = state.teams || {}, prio = state.priority || [], claims = state.claims || [], invites = state.invites || [];
+  const alive = (i) => state.tanks[i].alive;
+  const mem = (i, tid) => `<span class="${alive(i) ? "" : "dead"}">${pname(i)}${(prio[i] || [])[0] === tid ? "★" : ""}</span>`;
+  const rows = [];
+  const sec = (t) => rows.push(`<div class="sec">${t}</div>`);
+  const row = (k, v) => rows.push(`<div class="row"><span class="k">${k}</span><span>${v}</span></div>`);
+  const jurors = state.tanks.filter((t) => !t.alive).map((t) => t.id);
+  if (lens < 0) {
+    $("teams-sub").textContent = "true rosters · ★ = that player's main team";
+    const ids = Object.keys(teams).map(Number).sort((a, b) => a - b);
+    sec(`Teams (${ids.length})`);
+    if (!ids.length) rows.push(`<div class="none">none yet</div>`);
+    for (const tid of ids) row("T" + tid, teams[tid].map((i) => mem(i, tid)).join(" "));
+    if (invites.length) { sec("Pending invites"); for (const i of invites) row(pname(i.from) + " →", `${pname(i.to)} into ${i.team == null ? "new team" : "T" + i.team}`); }
+  } else {
+    $("teams-sub").textContent = `what P${lens} knows`;
+    const mine = prio[lens] || [];
+    sec("My teams, by priority");
+    if (!mine.length) rows.push(`<div class="none">none</div>`);
+    mine.forEach((tid, r) => row(r === 0 ? "★ main T" + tid : `#${r + 1} T${tid}`, (teams[tid] || []).filter((i) => i !== lens).map((i) => `<span class="${alive(i) ? "" : "dead"}">${pname(i)}</span>`).join(" ") || `<span class="none">just me</span>`));
+    const inv = invites.filter((i) => i.to === lens), sent = invites.filter((i) => i.from === lens);
+    if (inv.length) { sec("Invites to me"); for (const i of inv) row("from " + pname(i.from), i.team == null ? "new team" : "T" + i.team + " (" + (teams[i.team] || []).map(pname).join(" ") + ")"); }
+    if (sent.length) { sec("My invites"); for (const i of sent) row("to " + pname(i.to), i.team == null ? "new team" : "T" + i.team); }
+  }
+  sec("Public claims (may be lies)");
+  const cl = claims.map((c, i) => [i, c]).filter(([, c]) => c.length);
+  if (!cl.length) rows.push(`<div class="none">none</div>`);
+  for (const [i, c] of cl) row(pname(i) + " says", "allied with " + c.map(pname).join(" "));
+  if (G.cfg.jury !== false) {
+    const th = G.cfg.jury_threshold ?? 3;
+    sec(`Jury · ${jurors.length} juror${jurors.length === 1 ? "" : "s"} · 1 vote each · ${th}+ votes = +${G.cfg.jury_award ?? 1} AP`);
+    const canSeeVotes = lens < 0 || jurors.includes(lens);
+    const lastRound = G.byLens[lens].evs.filter((e) => e.tick <= tick && ["jury_vote", "jury_award", "jury_penalty"].includes(e.type));
+    const lastT = lastRound.length ? lastRound[lastRound.length - 1].tick : null;
+    if (lastT == null) rows.push(`<div class="none">${jurors.length ? "no votes yet" : "empty until someone is destroyed"}</div>`);
+    else {
+      const evs = lastRound.filter((e) => e.tick === lastT);
+      const votes = evs.filter((e) => e.type === "jury_vote");
+      const res = evs.filter((e) => e.type === "jury_award" || e.type === "jury_penalty");
+      if (canSeeVotes && votes.length) row("t" + lastT, votes.map((e) => `${pname(e.player)}→${pname(e.target)}`).join(" "));
+      row(canSeeVotes ? "result" : "t" + lastT, res.length ? res.map((e) => `${pname(e.player)} ${e.type === "jury_award" ? "+" : "−"}${e.amount} AP`).join(" ") : `<span class="none">no change</span>`);
+    }
+  }
+  T.innerHTML = rows.join("");
+}
+
+function friendColor(v) {
+  // 0 = enemy (red) .. 5 = neutral (grey) .. 10 = friend (green)
+  if (v == null) return "transparent";
+  const a = [255, 93, 93], m = [138, 145, 160], b = [126, 224, 138];
+  const t = Math.max(0, Math.min(10, v)) / 5, [p, q, f] = t <= 1 ? [a, m, t] : [m, b, t - 1];
+  return `rgb(${p.map((c, i) => Math.round(c + (q[i] - c) * f)).join(",")})`;
+}
+function renderFriendliness(state) {
+  const F = $("friend"), M = state.friendliness;
+  if (!M) { F.innerHTML = `<div class="note">not recorded in this log</div>`; $("friend-sub").textContent = ""; return; }
+  const killers = {};
+  G.all.filter((e) => e.type === "death" && e.tick <= tick).forEach((e) => killers[e.player] = e.killer);
+  if (lens < 0) {
+    $("friend-sub").textContent = "row = whose book · 0 enemy … 10 friend";
+    let h = `<table><tr><th></th>${state.tanks.map((t) => `<th style="color:${color(t.id)}">${t.id}</th>`).join("")}</tr>`;
+    state.tanks.forEach((r) => {
+      h += `<tr class="${r.alive ? "" : "dead"}"><th style="color:${color(r.id)}">P${r.id}</th>` + M[r.id].map((v, j) => j === r.id
+        ? `<td class="self"></td>`
+        : `<td style="background:${friendColor(v)}" title="P${r.id}'s score for P${j}: ${v}${killers[r.id] === j ? " (its killer: pinned at 0)" : ""}">${killers[r.id] === j ? "✖" : Math.round(v)}</td>`).join("") + `</tr>`;
+    });
+    F.innerHTML = h + `</table><div class="note">Each tank's private scores for the others, set by its own policy. ✖ = its killer, pinned at 0.</div>`;
+  } else {
+    $("friend-sub").textContent = `P${lens}'s own book (private)`;
+    F.innerHTML = state.tanks.filter((t) => t.id !== lens).map((t) => {
+      const v = M[lens][t.id];
+      return `<div class="bar"><span style="${t.alive ? "" : "opacity:.45"}">${pname(t.id)}</span>
+        <span class="track"><span class="fill" style="display:block;width:${v * 10}%;background:${friendColor(v)}"></span></span>
+        <span style="text-align:right;font-variant-numeric:tabular-nums">${killers[lens] === t.id ? "0 ✖" : v.toFixed(1)}</span></div>`;
+    }).join("");
+  }
+}
+
+function renderFeed() {
+  const F = $("feed");
+  const all = G.byLens[lens].evs;
+  const upto = all.filter((e) => e.tick <= tick);
+  $("feed-count").textContent = `${upto.length} / ${all.length}`;
+  const shown = upto.slice(-250).reverse();
+  F.innerHTML = shown.map((e) => `<li class="${e.tick === tick ? "now" : ""}" data-t="${e.tick}">
+      <span class="t">${e.tick}</span><span class="ic" style="color:${evColor(e)}">${ICON[e.type] || "·"}</span>
+      <span>${describe(e, lens)}</span></li>`).join("");
+  F.querySelectorAll("li").forEach((li) => li.onclick = () => goTo(+li.dataset.t));
+}
+
+// ---------------------------------------------------------------- timeline
+let tlDpr = 1;
+function sizeTimeline() {
+  const c = $("timeline");
+  tlDpr = window.devicePixelRatio || 1;
+  c.width = c.clientWidth * tlDpr; c.height = c.clientHeight * tlDpr;
+}
+function drawTimeline() {
+  const c = $("timeline"), ctx = c.getContext("2d");
+  const W = c.width, H = c.height, padX = 8 * tlDpr;
+  const xOf = (t) => padX + (t / Math.max(1, G.lastTick)) * (W - 2 * padX);
+  ctx.clearRect(0, 0, W, H);
+  const css = getComputedStyle(document.documentElement);
+  const v = (name) => css.getPropertyValue(name).trim();
+  // AP grant gridlines
+  ctx.fillStyle = "#232733";
+  for (let t = G.cfg.ap_interval; t <= G.lastTick; t += G.cfg.ap_interval) ctx.fillRect(xOf(t), 0, 1 * tlDpr, H);
+  const spec = {
+    move: [v("--faint"), .28], shoot: [v("--shot"), .62], hit: [v("--shot"), .62], death: [v("--shot"), 1],
+    give_ap: [v("--gift"), .5], received_ap: [v("--gift"), .5], loot: [v("--gift"), .5],
+    upgrade_range: [v("--upgrade"), .5], add_heart: [v("--heart"), .5],
+    contention: [v("--contend"), .4], dropped: [v("--contend"), .4], rejected: [v("--faint"), .2],
+    offer_draw: ["#ffffff", .45], withdraw_draw: [v("--muted"), .3], draw: ["#ffffff", 1],
+    invite: [v("--team"), .25], join: [v("--team"), .45], leave: [v("--muted"), .35], set_main: [v("--team"), .3],
+    announce: [v("--claim"), .35], denounce: [v("--claim"), .35], betrayal: [v("--stab"), .85],
+    jury_vote: [v("--jury"), .25], jury_award: [v("--jury"), .6], jury_penalty: [v("--jury"), .6],
+  };
+  const order = ["move", "rejected", "contention", "dropped", "invite", "set_main", "jury_vote", "give_ap", "received_ap", "loot",
+    "upgrade_range", "add_heart", "announce", "denounce", "leave", "join", "jury_award", "withdraw_draw", "offer_draw", "shoot",
+    "hit", "jury_penalty", "betrayal", "death", "draw"];
+  const evs = G.byLens[lens].evs;
+  for (const type of order) {
+    const s = spec[type]; if (!s) continue;
+    ctx.fillStyle = s[0];
+    const h = s[1] * (H - 8 * tlDpr);
+    for (const e of evs) if (e.type === type) ctx.fillRect(xOf(e.tick) - tlDpr, H - 4 * tlDpr - h, 2 * tlDpr, h);
+  }
+  // playhead
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(xOf(tick) - tlDpr, 0, 2 * tlDpr, H);
+}
+function tickFromX(clientX) {
+  const c = $("timeline"), r = c.getBoundingClientRect(), padX = 8;
+  const f = Math.min(1, Math.max(0, (clientX - r.left - padX) / (r.width - 2 * padX)));
+  return Math.round(f * G.lastTick);
+}
+function snapTo(t) {
+  // snap to the nearest tick where this lens saw something, if close
+  const ts = G.byLens[lens].ticks, i = bisectLeft(ts, t);
+  const near = [ts[i - 1], ts[i]].filter((x) => x != null).sort((a, b) => Math.abs(a - t) - Math.abs(b - t))[0];
+  const px = G.lastTick / $("timeline").clientWidth * 4;
+  return near != null && Math.abs(near - t) <= px ? near : t;
+}
+
+// ---------------------------------------------------------------- playback
+function goTo(t) { tick = Math.max(0, Math.min(G.lastTick, t)); render(); }
+function stop() { playing = false; clearTimeout(timer); $("b-play").textContent = "▶"; }
+function play() {
+  if (tick >= G.lastTick) tick = 0;
+  playing = true; $("b-play").textContent = "⏸";
+  const step = () => {
+    if (!playing) return;
+    const [mode, rate] = $("speed").value.split(":");
+    if (mode === "ev") { goTo(nextTick(tick)); timer = setTimeout(step, 1000 / +rate); }
+    else { const fps = 30; goTo(tick + Math.max(1, Math.round(+rate / fps))); timer = setTimeout(step, 1000 / fps); }
+    if (tick >= G.lastTick) stop();
+  };
+  step();
+}
+
+$("b-play").onclick = () => playing ? stop() : play();
+$("b-next").onclick = () => { stop(); goTo(nextTick(tick)); };
+$("b-prev").onclick = () => { stop(); goTo(prevTick(tick)); };
+$("trails").onchange = () => { lastRenderedTick = null; render(); };
+$("links").onchange = () => { lastRenderedTick = null; render(); };
+$("claimlines").onchange = () => { lastRenderedTick = null; render(); };
+$("goto").addEventListener("keydown", (e) => { if (e.key === "Enter") { stop(); goTo(parseInt(e.target.value, 10) || 0); e.target.blur(); } });
+let dragging = false;
+$("timeline").addEventListener("mousedown", (e) => { if (!G) return; stop(); dragging = true; goTo(snapTo(tickFromX(e.clientX))); });
+window.addEventListener("mousemove", (e) => { if (dragging) goTo(snapTo(tickFromX(e.clientX))); });
+window.addEventListener("mouseup", () => dragging = false);
+window.addEventListener("resize", () => { if (G) { sizeTimeline(); drawTimeline(); } });
+window.addEventListener("keydown", (e) => {
+  if (!G || e.target.tagName === "INPUT") return;
+  if (e.key === " ") { e.preventDefault(); playing ? stop() : play(); }
+  else if (e.key === "ArrowRight") { stop(); goTo(e.shiftKey ? tick + 1 : nextTick(tick)); }
+  else if (e.key === "ArrowLeft") { stop(); goTo(e.shiftKey ? tick - 1 : prevTick(tick)); }
+  else if (e.key === "g") setLens(-1);
+  else if (/^[0-9]$/.test(e.key) && +e.key < G.n) setLens(+e.key);
+});
+
+// ---------------------------------------------------------------- file drop
+const drop = $("drop");
+const readFile = (f) => f && f.text().then(load).catch((err) => alert("Could not read log: " + err.message));
+window.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("show", "over"); });
+window.addEventListener("dragleave", (e) => { if (e.target === drop) drop.classList.remove("over"); });
+window.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); readFile(e.dataTransfer.files[0]); });
+$("file").onchange = (e) => readFile(e.target.files[0]);
+
+// ---------------------------------------------------------------- boot
+(function boot() {
+  const raw = $("game-data").textContent.trim();
+  if (raw && raw !== "__GAME_" + "DATA__") {
+    try { load(JSON.parse(raw).join("\n")); } catch (err) { console.error(err); drop.classList.add("show"); }
+  } else drop.classList.add("show");
+  const params = new URLSearchParams(location.search);
+  if (G && params.has("lens")) setLens(+params.get("lens"));
+  if (G && params.has("tick")) goTo(+params.get("tick"));
+})();
+</script>
+</body>
+</html>
